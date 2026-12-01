@@ -9,37 +9,71 @@
     <!-- Sanitiza o HTML gerado a partir do Markdown da IA (evita XSS) -->
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-    
+    <!-- Sprint 7: URL pública do WebSocket (Render) + cliente Socket.IO -->
+    <script src="/config.js"></script>
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #121212; color: white; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-        
+
         /* Header */
         #header { background: #1f1f1f; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #00ff88; }
         .logo { font-size: 1.5em; font-weight: bold; color: #00ff88; }
-        
-        /* Indicador de Status (Adicionado) */
+
+        /* Indicador de Status */
         #status-indicator { width: 15px; height: 15px; border-radius: 50%; background: gray; margin-right: 10px; }
-        
+
+        /* Abas (Jogo / Sala Pública) */
+        #abas { display: flex; background: #1a1a1a; border-bottom: 1px solid #333; }
+        .aba { flex: 1; background: transparent; color: #bbb; border-radius: 0; padding: 12px; border-bottom: 3px solid transparent; }
+        .aba:hover { background: #242424; transform: none; }
+        .aba.ativa { color: #00ff88; border-bottom-color: #00ff88; background: #1f1f1f; }
+        #badge-sala { display: none; background: #e74c3c; color: #fff; border-radius: 10px; padding: 1px 7px; font-size: .75em; margin-left: 6px; }
+
+        /* Visões */
+        .visao { flex: 1; min-height: 0; flex-direction: column; }
+        #view-jogo { display: flex; }
+        #view-sala { display: none; }
+
         /* Área de Login/Nickname */
         #login-area { background: #2a2a2a; padding: 15px; display: flex; justify-content: center; gap: 10px; border-bottom: 1px solid #444; }
         #nickname { padding: 10px; border-radius: 5px; border: none; width: 250px; outline: none; }
-        
+
         /* Chat */
-        #chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        #chat, #sala-mensagens { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
         .msg { max-width: 80%; padding: 12px 18px; border-radius: 15px; line-height: 1.5; position: relative; }
         .ai { align-self: flex-start; background: #333; border-left: 4px solid #00ff88; }
         .user { align-self: flex-end; background: #005c4b; border-right: 4px solid #00ff88; }
-        
+
+        /* Mensagens da sala pública */
+        .sala-msg { max-width: 75%; padding: 8px 14px; border-radius: 12px; background: #2a2a2a; align-self: flex-start; word-wrap: break-word; }
+        .sala-msg .autor { font-size: .75rem; font-weight: 700; color: #00ff88; margin-bottom: 2px; }
+        .sala-msg .hora { font-size: .65rem; color: #888; margin-left: 6px; font-weight: 400; }
+        .sala-msg .corpo { white-space: pre-wrap; }
+        .sala-msg.minha { align-self: flex-end; background: #005c4b; }
+        .sala-msg.bot { align-self: center; max-width: 85%; background: #1f2a44; border: 1px solid #3b5bdb; }
+        .sala-msg.bot .autor { color: #74c0fc; }
+        .sala-msg.bot .corpo { white-space: normal; }
+        .sala-msg.bot .corpo p { margin: 4px 0; }
+
+        #sala-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 20px; background: #232323; border-bottom: 1px solid #333; font-size: .9em; }
+        #sala-online { font-weight: 600; }
+        #sala-status { color: #aaa; font-size: .8em; }
+        #sala-digitando { min-height: 22px; padding: 0 20px; font-style: italic; color: #aaa; font-size: .85em; }
+        #sala-aviso { display: none; text-align: center; padding: 30px 20px; }
+        #sala-aviso a { color: #00ff88; font-weight: bold; }
+
         /* Input Area */
-        #input-area { background: #1f1f1f; padding: 20px; display: flex; gap: 10px; }
-        #pergunta { flex: 1; padding: 12px; border-radius: 25px; border: 1px solid #444; background: #333; color: white; outline: none; }
+        .input-area { background: #1f1f1f; padding: 20px; display: flex; gap: 10px; }
+        #pergunta, #sala-texto { flex: 1; padding: 12px; border-radius: 25px; border: 1px solid #444; background: #333; color: white; outline: none; }
         button { background: #00ff88; color: #121212; border: none; padding: 10px 25px; border-radius: 25px; cursor: pointer; font-weight: bold; transition: 0.3s; }
         button:hover { background: #00cc6e; transform: scale(1.05); }
+        button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
         .btn-ranking { background: #f1c40f; color: black; }
         .btn-limpar { background: #e74c3c; color: white; margin-left: 5px; }
 
         /* Modal do Ranking */
-        #ranking-modal { 
+        #ranking-modal {
             display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
             width: 90%; max-width: 500px; background: #2a2a2a; border: 2px solid #00ff88;
             border-radius: 15px; padding: 20px; z-index: 1000; box-shadow: 0 0 30px rgba(0,255,136,0.3);
@@ -56,9 +90,9 @@
 <body>
 
     <div id="upload-area" style="padding: 10px; background: #2a2a2a;">
-    <input type="file" id="docUpload" accept=".pdf, .txt">
-    <button onclick="enviarComDoc()">Analisar Documento</button>
-</div>
+        <input type="file" id="docUpload" accept=".pdf, .txt">
+        <button onclick="enviarComDoc()">Analisar Documento</button>
+    </div>
 
     <div id="header">
         <span class="logo">🎮 Mestre do Jogo IA</span>
@@ -72,17 +106,49 @@
         </div>
     </div>
 
-    <div id="login-area">
-        <input type="text" id="nickname" placeholder="Digite seu Apelido para Jogar...">
+    <!-- Abas -->
+    <div id="abas">
+        <button class="aba ativa" id="aba-jogo" onclick="mostrarAba('jogo')">🎮 Jogo</button>
+        <button class="aba" id="aba-sala" onclick="mostrarAba('sala')">💬 Sala Pública<span id="badge-sala">0</span></button>
     </div>
-    
-    <div id="chat">
-        <div class="msg ai"><p>Bem-vindo, aventureiro! Digite seu nome acima e me envie um "Oi" para começarmos o desafio por XP!</p></div>
+
+    <!-- ===== VISÃO 1: JOGO (conteúdo original) ===== -->
+    <div id="view-jogo" class="visao">
+        <div id="login-area">
+            <input type="text" id="nickname" placeholder="Digite seu Apelido para Jogar...">
+        </div>
+
+        <div id="chat">
+            <div class="msg ai"><p>Bem-vindo, aventureiro! Digite seu nome acima e me envie um "Oi" para começarmos o desafio por XP!</p></div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="pergunta" placeholder="Sua resposta ou pergunta...">
+            <button onclick="enviar()">Enviar</button>
+        </div>
     </div>
-    
-    <div id="input-area">
-        <input type="text" id="pergunta" placeholder="Sua resposta ou pergunta...">
-        <button onclick="enviar()">Enviar</button>
+
+    <!-- ===== VISÃO 2: SALA PÚBLICA EM TEMPO REAL (Sprint 7) ===== -->
+    <div id="view-sala" class="visao">
+        <div id="sala-aviso">
+            <h2>🔒 Faça login para entrar na sala</h2>
+            <p>A sala pública é exclusiva para usuários autenticados.</p>
+            <a href="/login.html?proximo=/">👤 Entrar ou criar conta</a>
+        </div>
+
+        <div id="sala-conteudo" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
+            <div id="sala-topo">
+                <span id="sala-online">⚪ Conectando...</span>
+                <span id="sala-status"></span>
+                <span style="color:#888">Use <strong>@gemini</strong> para chamar a IA</span>
+            </div>
+            <div id="sala-mensagens"></div>
+            <div id="sala-digitando"></div>
+            <div class="input-area">
+                <input type="text" id="sala-texto" maxlength="1000" placeholder="Mensagem para a sala... (ex.: @gemini me ajude)">
+                <button id="sala-enviar" onclick="enviarParaSala()" disabled>Enviar</button>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Ranking -->
@@ -101,7 +167,7 @@
         const input = document.getElementById('pergunta');
         const nickInput = document.getElementById('nickname');
 
-        // Função de Health Check (Nova)
+        // Função de Health Check
         async function checkHealth() {
             try {
                 const res = await fetch('/api/health');
@@ -184,7 +250,7 @@
         async function abrirRanking() {
             document.getElementById('overlay').style.display = 'block';
             document.getElementById('ranking-modal').style.display = 'block';
-            
+
             const lista = document.getElementById('ranking-lista');
             lista.innerHTML = "Carregando...";
 
@@ -238,7 +304,7 @@
         }
 
         input.addEventListener('keypress', (e) => { if(e.key === 'Enter') enviar(); });
-        
+
         async function enviarComDoc() {
             const fileInput = document.getElementById('docUpload');
             const pergunta = document.getElementById('pergunta').value.trim();
@@ -280,6 +346,154 @@
                 addMsg("⚠️ Erro de conexão.", 'ai');
             }
         }
+
+        // =====================================================================
+        // SPRINT 7: SALA PÚBLICA EM TEMPO REAL (WebSocket / Socket.IO)
+        // =====================================================================
+        const elSalaMsgs = document.getElementById('sala-mensagens');
+        const elSalaOnline = document.getElementById('sala-online');
+        const elSalaStatus = document.getElementById('sala-status');
+        const elSalaDigitando = document.getElementById('sala-digitando');
+        const elSalaTexto = document.getElementById('sala-texto');
+        const elSalaEnviar = document.getElementById('sala-enviar');
+        const elBadge = document.getElementById('badge-sala');
+
+        let abaAtual = 'jogo';
+        let naoLidas = 0;
+        let socket = null;
+        let meuId = null;
+
+        function mostrarAba(aba) {
+            abaAtual = aba;
+            document.getElementById('view-jogo').style.display = aba === 'jogo' ? 'flex' : 'none';
+            document.getElementById('view-sala').style.display = aba === 'sala' ? 'flex' : 'none';
+            document.getElementById('upload-area').style.display = aba === 'jogo' ? 'block' : 'none';
+            document.getElementById('aba-jogo').classList.toggle('ativa', aba === 'jogo');
+            document.getElementById('aba-sala').classList.toggle('ativa', aba === 'sala');
+
+            if (aba === 'sala') {
+                naoLidas = 0;
+                elBadge.style.display = 'none';
+                const logado = !!localStorage.getItem('token');
+                document.getElementById('sala-aviso').style.display = logado ? 'none' : 'block';
+                document.getElementById('sala-conteudo').style.display = logado ? 'flex' : 'none';
+                if (logado) {
+                    conectarSala();
+                    elSalaMsgs.scrollTop = elSalaMsgs.scrollHeight;
+                    elSalaTexto.focus();
+                }
+            }
+        }
+
+        // textContent = nunca interpreta HTML do usuário (evita XSS). Só o bot passa por Markdown + DOMPurify.
+        function adicionarMensagemSala(msg) {
+            const div = document.createElement('div');
+            div.className = 'sala-msg' + (msg.tipo === 'bot' ? ' bot' : (msg.autorId === meuId ? ' minha' : ''));
+
+            const autor = document.createElement('div');
+            autor.className = 'autor';
+            autor.textContent = msg.autor;
+            const hora = document.createElement('span');
+            hora.className = 'hora';
+            hora.textContent = new Date(msg.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            autor.appendChild(hora);
+
+            const corpo = document.createElement('div');
+            corpo.className = 'corpo';
+            if (msg.tipo === 'bot') corpo.innerHTML = DOMPurify.sanitize(marked.parse(msg.texto));
+            else corpo.textContent = msg.texto;
+
+            div.appendChild(autor);
+            div.appendChild(corpo);
+            elSalaMsgs.appendChild(div);
+            elSalaMsgs.scrollTop = elSalaMsgs.scrollHeight;
+        }
+
+        function conectarSala() {
+            if (socket) return; // já conectado: não abre uma segunda conexão
+            const token = localStorage.getItem('token');
+            if (!token) return;
+
+            const config = window.APP_CONFIG || {};
+            // Token JWT enviado no handshake; o servidor recusa se for inválido.
+            // No Vercel o WebSocket vai direto ao Render; local/Render usa a mesma origem.
+            const opcoes = { auth: { token }, transports: ['websocket', 'polling'] };
+            socket = config.socketUrl ? io(config.socketUrl, opcoes) : io(opcoes);
+
+            socket.on('connect', () => {
+                elSalaStatus.textContent = '';
+                elSalaEnviar.disabled = false;
+            });
+
+            socket.on('disconnect', () => {
+                elSalaOnline.textContent = '⚪ Desconectado';
+                elSalaEnviar.disabled = true;
+            });
+
+            socket.on('connect_error', (err) => {
+                if (err && (err.message === 'nao_autenticado' || err.message === 'erro_autenticacao')) {
+                    // Token inválido/expirado: encerra e pede novo login
+                    localStorage.removeItem('token');
+                    socket.disconnect();
+                    socket = null;
+                    document.getElementById('sala-aviso').style.display = 'block';
+                    document.getElementById('sala-conteudo').style.display = 'none';
+                } else {
+                    elSalaStatus.textContent = 'Reconectando... (o servidor gratuito pode levar ~1 min para acordar)';
+                }
+            });
+
+            socket.on('sessao', (info) => {
+                if (info && info.id) meuId = info.id;
+                if (info && info.motivo === 'token_expirado') {
+                    localStorage.removeItem('token');
+                    socket.disconnect();
+                    socket = null;
+                    mostrarAba('sala'); // reexibe o aviso de login
+                }
+            });
+
+            // Ao (re)conectar, substitui a lista pelo histórico do servidor (sem duplicar)
+            socket.on('historico', (lista) => {
+                elSalaMsgs.innerHTML = '';
+                (lista || []).forEach(adicionarMensagemSala);
+            });
+
+            socket.on('mensagemRecebida', (msg) => {
+                adicionarMensagemSala(msg);
+                // Avisa na aba quando chega mensagem de outra pessoa e você está no Jogo
+                if (abaAtual !== 'sala' && msg.autorId !== meuId) {
+                    naoLidas++;
+                    elBadge.textContent = naoLidas;
+                    elBadge.style.display = 'inline';
+                }
+            });
+
+            // Desafio Hacker: contador de usuários online
+            socket.on('usuariosOnline', (n) => {
+                elSalaOnline.textContent = `🟢 ${n} ${n === 1 ? 'Usuário Online' : 'Usuários Online'} na Sala`;
+            });
+
+            socket.on('botDigitando', (ativo) => {
+                elSalaDigitando.textContent = ativo ? '🤖 Moderador Gemini está pensando...' : '';
+            });
+        }
+
+        function enviarParaSala() {
+            const texto = elSalaTexto.value.trim();
+            if (!texto || !socket || !socket.connected) return;
+
+            socket.emit('novaMensagem', { texto }, (resposta) => {
+                elSalaStatus.textContent = resposta && !resposta.ok ? resposta.erro : '';
+            });
+            elSalaTexto.value = '';
+            elSalaTexto.focus();
+        }
+
+        elSalaTexto.addEventListener('keypress', (e) => { if (e.key === 'Enter') enviarParaSala(); });
+
+        // Conecta em segundo plano se já estiver logado (para o contador/badge funcionarem desde o início)
+        if (localStorage.getItem('token')) conectarSala();
     </script>
 </body>
 </html>
