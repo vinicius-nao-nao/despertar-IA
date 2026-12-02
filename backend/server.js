@@ -35,15 +35,27 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'frontend', 'public')));
 
+// Último erro de conexão com o MongoDB (sem credenciais), exibido no /api/health para diagnóstico
+let ultimoErroBanco = null;
+function registrarErroBanco(err) {
+    const texto = `${(err && err.name) || 'Erro'}: ${(err && err.message) || err}`;
+    // Remove usuário/senha de qualquer URI que apareça na mensagem
+    ultimoErroBanco = texto.replace(/mongodb(\+srv)?:\/\/[^@\s]*@/gi, 'mongodb$1://***@').slice(0, 500);
+}
+
 // Rota de Health Check (Auditoria S5)
 app.get('/api/health', async (req, res) => {
     try {
-        const dbStatus = mongoose.connection.readyState === 1 ? "conectado" : "desconectado";
-        res.status(200).json({ 
-            status: "ok", 
-            bancoDeDados: dbStatus, 
-            timestamp: new Date().toISOString() 
-        });
+        const conectado = mongoose.connection.readyState === 1;
+        const resposta = {
+            status: "ok",
+            bancoDeDados: conectado ? "conectado" : "desconectado",
+            timestamp: new Date().toISOString()
+        };
+        if (!conectado) {
+            resposta.erroBanco = ultimoErroBanco || (mongoUri ? "conectando..." : "MONGO_URI não definida");
+        }
+        res.status(200).json(resposta);
     } catch (err) {
         res.status(500).json({ status: "erro", erro: err.message });
     }
@@ -58,11 +70,19 @@ if (!mongoUri) {
     process.exit(1);
 }
 
-mongoose.connect(mongoUri, {
-    serverSelectionTimeoutMS: 30000
-})
-    .then(() => console.log("🔌 Conectado ao MongoDB Atlas com sucesso!"))
-    .catch(err => console.error("❌ Erro ao conectar ao MongoDB:", err));
+// Se a primeira conexão falhar, tenta de novo a cada 15s (senão o servidor ficaria desconectado até reiniciar)
+function conectarBanco() {
+    mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 30000 })
+        .then(() => console.log("🔌 Conectado ao MongoDB Atlas com sucesso!"))
+        .catch(err => {
+            registrarErroBanco(err);
+            console.error("❌ Erro ao conectar ao MongoDB (nova tentativa em 15s):", ultimoErroBanco);
+            setTimeout(conectarBanco, 15000);
+        });
+}
+conectarBanco();
+mongoose.connection.on('error', registrarErroBanco);
+mongoose.connection.on('connected', () => { ultimoErroBanco = null; });
 
 // ROTAS
 app.use('/api/chat', chatRoutes);
