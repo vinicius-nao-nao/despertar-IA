@@ -11,6 +11,7 @@ function gerarHashSenha(senha) {
 }
 
 const UsuarioSchema = new mongoose.Schema({
+    role: { type: String, default: "user" },
     nome: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     senha: { type: String, required: true, select: false }, // armazenada como "salt:hash"
