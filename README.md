@@ -9,20 +9,18 @@ Este repositório contém a refatoração e as melhorias aplicadas na Sprint 0 d
 - Marked.js (Renderização de Markdown)
 
 ## 📁 Estrutura do Projeto
-- `models/`: Definição de schemas do MongoDB.
-- `controllers/`: Lógica centralizada do chat e controle de requisições.
-- `routes/`: Endpoints de comunicação do Express.
-- `public/`: Interface web contendo index.html.
+- `backend/`: API, modelos, rotas, middlewares, testes e dependências Node.js.
+- `frontend/`: páginas e arquivos estáticos da interface.
 
 ## ⚙️ Como executar localmente
-1. Instale as dependências: `npm install`
-2. Crie um arquivo `.env` baseado no modelo de `.env.example` e preencha com as credenciais.
-3. Inicie o servidor: `npm start` (ou `node server.js`)
-4. Rode os testes: `npm test` (não precisam de MongoDB nem de chave do Gemini)
+1. Acesse `backend/` e instale as dependências: `npm install`.
+2. Copie `backend/.env.example` para `backend/.env` e preencha as credenciais.
+3. Ainda em `backend/`, inicie o servidor com `npm start` (ou `node server.js`).
+4. Rode os testes com `npm test` (não precisam de MongoDB nem de chave do Gemini).
 ## 📊 Sprint — Dashboard Administrativo, RBAC e Analytics de IA
 
 ### Variáveis de ambiente (`.env`)
-Veja `.env.example`. Obrigatórias: `MONGO_URI`, `GEMINI_API_KEY`, `JWT_SECRET`.
+Configure `backend/.env`. Obrigatórias: `MONGO_URI`, `GEMINI_API_KEY`, `JWT_SECRET`.
 Opcionais: `JWT_EXPIRES_IN` (padrão `1d`) e `ANALYTICS_TIMEZONE` (padrão `America/Sao_Paulo`).
 
 ### Novas rotas
@@ -62,38 +60,31 @@ entram na sala `admins`, que recebe o evento `novoGastoDeToken` após cada respo
   atualizado. O consumo de tokens dos documentos também aparece no dashboard (`origem: "documento"`).
 - **XSS**: a resposta da IA é sanitizada com DOMPurify, e o texto do usuário e os apelidos do ranking
   são escapados.
-- **Credenciais**: o arquivo `salvar` (com usuário/senha do MongoDB) foi removido. Ele continua no
-  histórico do Git, então **troque a senha do usuário do banco no Atlas**.
+- **Credenciais**: o arquivo local `backend/salvar` contém credenciais antigas e está ignorado pelo Git.
+  Se ainda forem válidas, **troque a senha do usuário do banco no Atlas**.
 
-### Deploy: Render (backend) + Vercel (front-end)
+### Deploy no Render (front-end + backend no mesmo serviço)
+
+O `backend/server.js` serve a API, o Socket.IO, o dashboard protegido **e** as páginas de `frontend/public/`.
+Por isso basta **um único Web Service** no Render: front e back ficam no mesmo domínio (cookies, `fetch('/api/...')`
+e WebSocket funcionam sem configuração extra).
 
 ```
-Navegador ──► Vercel (public/: index.html, login.html)
-                 │  rewrites /api, /dashboard, /config.js, /socket.io
-                 ▼
-              Render (server.js: API, dashboard protegido, Socket.IO) ──► MongoDB Atlas / Gemini
-Navegador ══ WebSocket direto ══► Render   (o Vercel não mantém WebSockets)
+Navegador ──► Render (backend/server.js: páginas + API + dashboard + Socket.IO) ──► MongoDB Atlas / Gemini
 ```
 
-O Vercel publica só os arquivos estáticos (`.vercelignore` deixa o backend e o `dashboard.html` de fora).
-Como `/api` e `/dashboard` passam pelo proxy do Vercel, o navegador vê tudo no mesmo domínio:
-o cookie de login e as chamadas `fetch('/api/...')` funcionam sem mudanças.
+**1. GitHub**: suba este repositório (o `.gitignore` já impede que `.env`, `backend/salvar` e `node_modules` sejam enviados).
 
-**1. MongoDB Atlas**: em *Network Access*, libere `0.0.0.0/0` (o Render não tem IP fixo no plano free).
+**2. MongoDB Atlas**: em *Network Access*, libere `0.0.0.0/0` (o Render free não tem IP fixo).
 
-**2. Render** (primeiro, para ter a URL):
-1. *New + → Blueprint* → selecione este repositório (usa o `render.yaml`).
+**3. Render**:
+1. *New + → Blueprint* → selecione o repositório (usa o `render.yaml` da raiz).
 2. Preencha `MONGO_URI` e `GEMINI_API_KEY`. O `JWT_SECRET` é gerado automaticamente.
-3. Após o deploy, anote a URL (ex.: `https://bot-vinivius.onrender.com`) e teste `/api/health`.
-
-**3. Vercel**:
-1. Se a URL do Render for diferente de `https://bot-vinivius.onrender.com`, troque-a nas 5 linhas do `vercel.json`.
-2. *Add New → Project* → importe o repositório. Framework Preset: **Other**. Não precisa de variáveis.
-3. Após o deploy, anote o domínio (ex.: `https://bot-vinivius.vercel.app`).
-
-**4. Volte ao Render** e defina `CORS_ORIGINS` com o domínio do Vercel (sem barra no final).
-
-`TRUST_PROXY=2` (já no `render.yaml`) faz o limitador de login enxergar o IP real atrás de Vercel + Render.
-Se usar só o Render, troque para `1`.
+3. Após o deploy, abra a URL (ex.: `https://bot-vinivius.onrender.com`) e teste `/api/health`.
 
 > No plano free o Render "dorme" após ~15 min sem uso: a primeira requisição pode levar até ~1 minuto.
+
+#### Opcional: front-end no Vercel
+O `frontend/vercel.json` permite publicar `frontend/public/` no Vercel com proxy para o Render
+(Root Directory = `frontend`, Framework Preset = **Other**). Nesse caso, ajuste a URL do Render nas 5 linhas do
+`vercel.json`, defina `CORS_ORIGINS` no Render com o domínio do Vercel e troque `TRUST_PROXY` para `2`.

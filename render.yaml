@@ -1,12 +1,12 @@
-# Blueprint do Render: backend (API REST + Socket.IO + dashboard protegido).
+# Blueprint do Render: front-end + backend no mesmo serviço (API REST + Socket.IO + dashboard protegido).
 # No Render: New + > Blueprint > selecione este repositório.
 services:
   - type: web
     name: bot-vinivius
     runtime: node
     plan: free
-    buildCommand: npm ci --omit=dev
-    startCommand: npm start
+    buildCommand: cd backend && npm ci --omit=dev
+    startCommand: cd backend && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -17,9 +17,9 @@ services:
         sync: false            # preencha no painel do Render
       - key: JWT_SECRET
         generateValue: true    # o Render gera um segredo aleatório
-      - key: CORS_ORIGINS
-        sync: false            # ex.: https://bot-vinivius.vercel.app
+      # O próprio backend serve o front-end (frontend/public), então front e back ficam no mesmo domínio.
+      # Se também usar o Vercel na frente, adicione CORS_ORIGINS no painel e troque TRUST_PROXY para "2".
       - key: TRUST_PROXY
-        value: "2"             # Vercel -> Render: o IP real do cliente está 2 proxies atrás
+        value: "1"             # só o proxy do Render na frente
       - key: ANALYTICS_TIMEZONE
         value: America/Sao_Paulo

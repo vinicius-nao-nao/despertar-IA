@@ -1,5 +1,7 @@
-const dns = require('dns');
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+// DNS público só localmente (redes que bloqueiam consultas SRV do Atlas). No Render usa o DNS padrão.
+if (!process.env.RENDER) {
+    require('dns').setServers(['8.8.8.8', '1.1.1.1']);
+}
 require('dotenv').config();
 const http = require('http');
 const path = require('path');
@@ -31,7 +33,7 @@ if (!process.env.JWT_SECRET) {
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.use(cors());
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, '..', 'frontend', 'public')));
 
 // Rota de Health Check (Auditoria S5)
 app.get('/api/health', async (req, res) => {
@@ -93,7 +95,7 @@ async function paginaDashboard(req, res, next) {
             return res.redirect('/login.html?proximo=/dashboard');
         }
         if (usuario.role === 'admin') {
-            return res.sendFile(path.join(__dirname, 'dashboard.html'));
+            return res.sendFile(path.join(__dirname, '..', 'frontend', 'dashboard.html'));
         } else {
             return res.status(403).send(
                 '<!DOCTYPE html><html lang="pt-br"><head><meta charset="UTF-8"><title>Acesso negado</title></head>' +

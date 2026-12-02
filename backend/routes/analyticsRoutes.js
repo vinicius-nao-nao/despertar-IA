@@ -97,7 +97,9 @@ async function tokensAnalytics(req, res) {
 
         // Série diária (30 dias, com zeros) + acumulado
         const mapaDias = new Map(recentes.porDia.map(d => [d._id, d]));
-        let acumulado = 0;
+        // O acumulado parte do total gasto ANTES do período, para terminar igual ao total geral
+        const tokensNoPeriodo = chaves.reduce((s, chave) => s + ((mapaDias.get(chave) || {}).tokens || 0), 0);
+        let acumulado = Math.max(0, tokens - tokensNoPeriodo);
         const porDia = chaves.map(chave => {
             const d = mapaDias.get(chave);
             const tokensDia = d ? d.tokens : 0;

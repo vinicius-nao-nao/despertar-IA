@@ -1,2 +1,16 @@
-node_modules
+# Dependências
+node_modules/
+
+# Variáveis de ambiente / segredos (NUNCA subir)
 .env
+.env.*
+!.env.example
+/backend/salvar
+
+# Logs e arquivos do sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
